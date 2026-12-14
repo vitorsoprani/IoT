@@ -4,9 +4,85 @@ services:
     container_name: mosquitto-broker
     restart: unless-stopped
     ports:
-      - "1883:1883" # Porta padrão MQTT
-      #- "9001:9001" # Porta WebSockets (opcional, útil para dashboards web)
+      - "1883:1883"
     volumes:
       - ./mosquitto/config:/mosquitto/config
       - ./mosquitto/data:/mosquitto/data
       - ./mosquitto/log:/mosquitto/log
+
+  influxdb-core:
+    image: influxdb:3-core
+    container_name: influxdb-core
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8181:8181"
+    command:
+      - influxdb3
+      - serve
+      - --node-id=node0
+      - --object-store=file
+      - --data-dir=/var/lib/influxdb3/data
+      - --plugin-dir=/var/lib/influxdb3/plugins
+      - --admin-token-file=/run/secrets/admin-token
+    secrets:
+      - admin-token
+    volumes:
+      - ./influxdb/core/data:/var/lib/influxdb3/data
+      - ./influxdb/core/plugins:/var/lib/influxdb3/plugins
+
+  # Container descartável que aguarda o Core subir e cria o banco se ainda não existir
+  influxdb-db-init:
+    image: influxdb:3-core
+    container_name: influxdb-db-init
+    depends_on:
+      - influxdb-core
+    secrets:
+      - admin-token
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        TOKEN=$$(grep -o '"token"[[:space:]]*:[[:space:]]*"[^"]*"' /run/secrets/admin-token | cut -d'"' -f4)
+        until influxdb3 show databases --host http://influxdb-core:8181 --token "$$TOKEN" >/dev/null 2>&1; do
+          echo "Aguardando InfluxDB 3 Core iniciar..."
+          sleep 2
+        done
+        if influxdb3 show databases --host http://influxdb-core:8181 --token "$$TOKEN" | grep -qw "iot_planta"; then
+          echo "Banco 'iot_planta' ja existe."
+        else
+          echo "Criando banco 'iot_planta'..."
+          influxdb3 create database iot_planta --host http://influxdb-core:8181 --token "$$TOKEN"
+        fi
+
+  influxdb-explorer:
+    image: influxdata/influxdb3-ui:1.12.0
+    container_name: influxdb-explorer
+    restart: unless-stopped
+    depends_on:
+      - influxdb-core
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./influxdb/explorer/config:/app-root/config:ro
+
+  telegraf:
+    image: telegraf:1.40.4-alpine
+    container_name: telegraf-ingestor
+    restart: unless-stopped
+    depends_on:
+      mosquitto:
+        condition: service_started
+      influxdb-db-init:
+        condition: service_completed_successfully
+    secrets:
+      - admin-token
+    volumes:
+      - ./telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        export INFLUXDB_ADMIN_TOKEN=$$(grep -o '"token"[[:space:]]*:[[:space:]]*"[^"]*"' /run/secrets/admin-token | cut -d'"' -f4)
+        exec /entrypoint.sh telegraf
+
+secrets:
+  admin-token:
+    file: ./influxdb/tokens.json
