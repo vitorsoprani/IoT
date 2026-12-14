@@ -83,6 +83,16 @@ services:
         export INFLUXDB_ADMIN_TOKEN=$$(grep -o '"token"[[:space:]]*:[[:space:]]*"[^"]*"' /run/secrets/admin-token | cut -d'"' -f4)
         exec /entrypoint.sh telegraf
 
+  grafana:
+    image: grafana/grafana
+    container_name: grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    user: "1000"
+    volumes:
+      - "./grafana/storage:/var/lib/grafana"
+
 secrets:
   admin-token:
     file: ./influxdb/tokens.json
