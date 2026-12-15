@@ -1,0 +1,16 @@
+apiVersion: 1
+
+datasources:
+  - name: InfluxDB-IoT
+    type: influxdb
+    uid: influxdb-iot-core
+    access: proxy
+    url: http://influxdb-core:8181
+    isDefault: true
+    editable: true
+    jsonData:
+      version: SQL
+      dbName: iot_planta
+      insecureGrpc: true
+    secureJsonData:
+      token: ${INFLUXDB_ADMIN_TOKEN}

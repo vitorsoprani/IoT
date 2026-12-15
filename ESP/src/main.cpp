@@ -43,7 +43,7 @@ void setup() {
 	dht.begin();
 
 	client.enableDebuggingMessages();
-	client.enableLastWillMessage("dispositivo/esp32/status", "offline", true);
+	client.enableLastWillMessage("planta/esp/status", "offline", true);
 }
 
 void loop() {
