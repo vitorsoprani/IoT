@@ -83,6 +83,18 @@ services:
         export INFLUXDB_ADMIN_TOKEN=$$(grep -o '"token"[[:space:]]*:[[:space:]]*"[^"]*"' /run/secrets/admin-token | cut -d'"' -f4)
         exec /entrypoint.sh telegraf
 
+  api-comandos:
+    build: ./api
+    container_name: api-comandos
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    ports:
+      - "8000:8000"
+    environment:
+      - MQTT_BROKER=mosquitto
+      - MQTT_PORT=1883
+
   grafana:
     image: grafana/grafana
     container_name: grafana
@@ -93,6 +105,8 @@ services:
     ports:
       - "3000:3000"
     user: "1000"
+    environment:
+      - GF_PLUGINS_PREINSTALL=volkovlabs-form-panel
     secrets:
       - admin-token
     volumes:
